@@ -63,6 +63,7 @@ str_lumns:    db "lumns",0
 str_kanji:    db "kanji",0
 str_rsion:    db "rsion",0
 str_co:       db "co=",0
+str_brk:      db "()[]{}"             ; %: opening, closing
 msg_nokanji:  db "No kanji ROM",0
 msg_msx1:     db "Not on MSX1",0
 msg_nofont:   db "No 12-dot font",0

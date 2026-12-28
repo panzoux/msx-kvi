@@ -188,7 +188,7 @@ fl:     ld c,a
         ret
 
         INCLUDE "../src/vfont.asm"
-        INCLUDE "../src/kfont.asm"     ; vf_tgk, vf_tbank (the msx-tgkrom cartridge's font)
+        INCLUDE "../src/kfont.asm"     ; vf_tgk, vf_tbank (a direct-read cartridge's font)
 k_cart:   db 0                  ; (kfont.asm's 16x16 part, unused here)
 k_cptr:   dw 0
 k_dvars:  ds K_DVARS_SIZE

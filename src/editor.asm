@@ -5,13 +5,7 @@
 ;   The wanted column (j, k) is the cursor's, unless the last command keeps
 ;   it (keep_want); display_update has just worked that out (cur_col).
 editor_loop:
-        call display_update
-        ld a,(keep_want)
-        or a
-        jr nz,.kw
-        ld hl,(cur_col)
-        ld (want_col),hl
-.kw:
+        call upd_want
         ld hl,(msg_ptr)         ; what is showing before this key
         ld (msg_old),hl
         xor a
@@ -25,6 +19,7 @@ editor_loop:
         ld (count),hl
         call getkey
         call count_prefix       ; [count] -> A = command key
+        call arrow
         cp '.'
         jr nz,.go
         ld a,(dot_valid)        ; '.': replay the last change
@@ -52,9 +47,25 @@ editor_loop:
         xor a
         ld (rec_on),a
         ld (rp_on),a
-        ld a,(grp_on)           ; text changed: this is the new '.'
+        call save_dot
+        call clamp_cursor
+        jp editor_loop
+
+; upd_want: display_update, then the wanted column (see above).
+upd_want:
+        call display_update
+        ld a,(keep_want)
         or a
-        jr z,.nodot
+        ret nz
+        ld hl,(cur_col)
+        ld (want_col),hl
+        ret
+
+; save_dot: if the command changed the text, its keys are the new '.'.
+save_dot:
+        ld a,(grp_on)
+        or a
+        ret z
         ld a,(rec_ovf)
         or a
         ld a,0
@@ -69,8 +80,25 @@ editor_loop:
         ld (dot_count),hl
         ld a,1
 .dv:    ld (dot_valid),a
-.nodot: call clamp_cursor
-        jp editor_loop
+        ret
+
+; arrow: A = key. A cursor key becomes the h j k l it stands for.
+;   Preserves BC, DE, HL.
+arrow:  cp K_RIGHT
+        ret c
+        cp K_DOWN+1
+        ret nc
+        push hl
+        push de
+        ld e,a
+        ld d,0
+        ld hl,.t-K_RIGHT
+        add hl,de
+        ld a,(hl)
+        pop de
+        pop hl
+        ret
+.t:     db "lhkj"
 
 ; count_prefix: A = key. Reads [1-9][0-9]* into count (saturating).
 ;   Returns A = the key after the count.
@@ -108,7 +136,9 @@ count_prefix:
 ;   multiplies the count typed before the operator. In a '.' the count is
 ;   the whole one already (dot_count, or typed before the '.'): the recorded
 ;   digits are only read over.
-op_key: call getkey
+op_key: call .k
+        jr arrow
+.k:     call getkey
         cp '1'
         ret c
         cp '9'+1
@@ -226,6 +256,28 @@ ntab:   db 'h'
         dw k_cg
         db K_CTRLL
         dw set_full
+        db 'f'
+        dw k_f
+        db 'F'
+        dw k_f
+        db 't'
+        dw k_f
+        db 'T'
+        dw k_f
+        db ';'
+        dw k_f
+        db ','
+        dw k_f
+        db '%'
+        dw k_pct
+        db '~'
+        dw k_tilde
+        db 's'
+        dw k_s
+        db 'S'
+        dw k_cc
+        db 'Y'
+        dw k_y.yy
         db 'H'
         dw k_H
         db 'M'
@@ -322,6 +374,7 @@ k_h:    ld hl,(cursor)
         call char_at
         cp LF
         ret z
+        call char_start
         jr set_cur
 
 k_l:    ld hl,(cursor)
@@ -331,6 +384,9 @@ k_l:    ld hl,(cursor)
         call char_next
         call char_at
         cp LF
+        jr nz,set_cur
+        ld a,(mode)             ; onto the LF only in INSERT / REPLACE
+        or a
         ret z
         jr set_cur
 
@@ -508,6 +564,175 @@ k_b:    ld hl,(cursor)
         ex de,hl
         jp set_cur
 
+; f F t T ; ,: to a character of the line (A = the key)
+k_f:    call f_find
+        ret c
+        jp set_cur
+
+; f_find: A = f F t T (the character is the next key), or ; , (the last of
+;   those again, or the other way). Looks for its count-th place in the line.
+;   NC: HL = where the cursor goes, D = the command: bit 5 = forward, bit 1 =
+;   onto the character (not next to it). C: not there, or no command yet.
+f_find: cp ';'
+        jr z,.rep
+        cp ','
+        jr z,.rep
+        ld d,a
+        call getkey
+        call is_text
+        scf
+        ret nz
+        ld e,a
+        ld (.rep+1),de
+        jr .go
+.rep:   ld de,0                 ; E = character, D = command (0: none yet);
+        inc d                   ;   written just above
+        dec d
+        scf
+        ret z
+        cp ','
+        jr nz,.go
+        ld a,d                  ; f <-> F, t <-> T
+        xor 20h
+        ld d,a
+.go:    call get_cnt
+        ld hl,(cursor)
+        bit 5,d
+        jr z,.back
+.fwd:   call char_at
+        cp LF
+        jr z,.no
+        call char_next
+        call .hit
+        jr nz,.fwd
+        bit 1,d
+        ret nz
+        dec hl                  ; t: the character before it
+        call char_start
+        or a
+        ret
+.back:  ld a,h
+        or l
+        jr z,.no
+        dec hl
+        call char_at
+        cp LF
+        jr z,.no
+        call char_start
+        call .hit
+        jr nz,.back
+        bit 1,d
+        ret nz
+        call char_next          ; T: the character after it
+        or a
+        ret
+.no:    scf
+        ret
+; .hit: Z (NC) if the character at HL is E and the count is done
+.hit:   call char_at
+        cp e
+        ret nz
+        call class_st           ; not the first byte of a 2-byte one
+        cp 3
+        jr z,.nz
+        dec bc
+        ld a,b
+        or c
+        ret
+.nz:    or a
+        ret
+
+; %: to the bracket that matches the first one at or after the cursor
+k_pct:  call pct_find
+        ret c
+        jp set_cur
+
+; pct_find: NC: HL = the matching bracket. C: no bracket in the rest of the
+;   line, or no match. As in search.asm the gap goes to the end first; CPI /
+;   CPD step through the text (.step is patched). tmp1 = depth.
+pct_find:
+        ld hl,(cursor)
+.s:     call char_at
+        cp LF
+        scf
+        ret z
+        push hl
+        ld hl,str_brk
+        ld b,3
+.t:     ld d,(hl)
+        inc hl
+        ld e,(hl)
+        inc hl
+        ld c,0A1h               ; opening: CPI
+        cp d
+        jr z,.hit
+        cp e
+        jr z,.close
+        djnz .t
+        pop hl
+        call char_next
+        jr .s
+.close: ld e,d
+        ld d,a
+        ld c,0A9h               ; closing: CPD
+.hit:   ld a,c
+        ld (.step+1),a
+        push de                 ; D = this bracket, E = the other one
+        call get_len
+        call move_gap
+        pop de
+        pop bc                  ; its offset
+        push de
+        ld hl,(buf_start)
+        add hl,bc               ; HL = its address
+        inc bc                  ; CPD: the bytes from there back to the start
+        ld a,(.step+1)
+        bit 3,a
+        jr nz,.go
+        ex de,hl                ; CPI: those up to the end
+        ld hl,(gap_start)
+        or a
+        sbc hl,de
+        ld b,h
+        ld c,l
+        ex de,hl
+.go:    ld de,0
+        ld (tmp1),de
+        pop de
+.lp:    ld a,(hl)
+        cp d
+        jr z,.br
+        cp e
+        jr z,.br
+.step:  cpi
+        jp pe,.lp
+        scf
+        ret
+.br:    push hl
+        push de
+        call addr_off
+        ld d,h
+        ld e,l
+        call char_start
+        call cmp_hl_de
+        pop de
+        pop hl
+        jr nz,.step             ; the second byte of a character
+        ld a,(hl)
+        cp d
+        push hl
+        ld hl,(tmp1)
+        inc hl
+        jr z,.dep
+        dec hl
+        dec hl
+.dep:   ld (tmp1),hl
+        ld a,h
+        or l
+        pop hl
+        jr nz,.step
+        jp addr_off             ; (NC)
+
 ; lines_fwd: HL = line start, B = n (>0) -> up to n lines down.
 lines_fwd:
         push hl
@@ -660,23 +885,59 @@ k_L:    call hml_n
 ;--------------------------------------------------------------
 ; editing
 ;--------------------------------------------------------------
-; x: delete count chars (not past the end of the line)
-k_x:    ld hl,(cursor)
-        call char_at
+; x: delete count chars (not past the end of the line), dl
+k_x:    call o_l
+; del_chars: HL = start, BC = length: deletes characters, the cursor goes there
+del_chars:
+        ld (cursor),hl
+        call del_yank
+        jp mark_line
+
+; X: delete count chars before the cursor (not before line start), dh
+k_X:    call o_h
+        jr del_chars
+
+; ~: change the case of count letters; other characters are stepped over.
+;   From the first change on every byte is written, changed or not: undo
+;   keeps one contiguous region.
+k_tilde: call get_cnt
+        ld hl,(cursor)
+.lp:    call char_at
         cp LF
-        ret z
-        call get_cnt
-.lp:    call char_next
-        dec bc
+        jr z,.x
+        ld e,a
+        and 0DFh
+        sub 'A'
+        cp 26
+        ld a,e
+        jr nc,.same
+        xor 20h
+        jr .go
+.same:  ld a,(grp_on)
+        or a
+        ld a,e
+        jr nz,.go
+        call char_next          ; nothing changed so far
+        jr .nx
+.go:    push af
+        push hl
+        call char_next
+        ex de,hl                ; DE = the next character
+        pop hl
+        pop af
+.b:     push hl
+        call put_char
+        pop hl
+        inc hl
+        call cmp_hl_de
+        jr nc,.nx
+        call char_at
+        jr .b
+.nx:    dec bc
         ld a,b
         or c
-        jr z,.d
-        call char_at
-        cp LF
         jr nz,.lp
-.d:     ld de,(cursor)
-        call len_bc
-        call del_yank
+.x:     ld (cursor),hl
         jp mark_line
 
 ; del_yank: HL = offset, BC = count. Yanks the characters, deletes them.
@@ -690,33 +951,6 @@ del_yank:
         pop bc
         pop hl
         jp delete_bytes
-
-; X: delete count chars before the cursor (not before line start)
-k_X:    ld hl,(cursor)
-        push hl
-        call line_start
-        ex de,hl                ; DE = line start
-        pop hl
-        call get_cnt
-.lp:    call cmp_hl_de
-        jr z,.d
-        dec hl
-        call char_start
-        dec bc
-        ld a,b
-        or c
-        jr nz,.lp
-.d:     ld de,(cursor)
-        ex de,hl
-        or a
-        sbc hl,de               ; bytes to delete
-        ret z
-        ld b,h
-        ld c,l
-        ex de,hl
-        ld (cursor),hl
-        call del_yank
-        jp mark_line
 
 k_D:    ld hl,(cursor)
         call del_to_eol
@@ -767,10 +1001,8 @@ k_d:    call op_key
         ret c
         ld a,e
         or a
-        jr nz,del_lines
-        ld (cursor),hl
-        call del_yank
-        jp mark_line
+        jp z,del_chars
+        jr del_lines
 .dd:    call line_range
         ret z
 ; del_lines: HL = line start, BC = length. Deletes whole lines.
@@ -879,10 +1111,20 @@ put_chr:
 .end:   pop de
         call cmp_hl_de
         jr z,.set               ; nothing was put
+        push hl
+        ld hl,(buf_end)
+        inc hl
+        ld bc,(yank_len)
+        ld a,LF
+        cpir
+        pop hl
+        jr z,.ml
         dec hl
         call char_start
 .set:   ld (cursor),hl
         jp mark_line
+.ml:    ld (cursor),de          ; more than one line: on the first one
+        jp mark_below
 
 put_at: push hl
         ld de,(buf_end)
@@ -1052,20 +1294,26 @@ k_rk:   call get_cnt
         inc hl
         ret
 
+; s: change count characters (cl)
+k_s:    call o_l
+        jr chg_chars
+
 k_c:    call op_key
         cp 'c'
         jr z,k_cc
         cp 'w'
-        jr z,.cw
+        jr z,chg_words
         call op_range           ; c{motion}
         ret c
         ld a,e
         or a
         jr nz,chg_lines
+chg_chars:
         ld (cursor),hl
         call del_yank
         jp ins_mark1
-.cw:    ld hl,(cursor)          ; cw: change count words
+chg_words:
+        ld hl,(cursor)          ; cw: change count words
         push hl
         call get_cnt
         call cw_word
@@ -1137,8 +1385,8 @@ chg_lines:
 ; operator motions (d / c / y followed by a motion)
 ;--------------------------------------------------------------
 ; op_range: A = the key after d, c or y. NC: HL = start, BC = length
-;   (may be 0), E = 0 for characters (within the cursor line), 1 for
-;   whole lines. C: not a supported motion, or an empty buffer.
+;   (may be 0), E = 0 for characters (within the cursor line, but for %), 1
+;   for whole lines. C: not a supported motion, or an empty buffer.
 op_range:
         ld c,a
         call is_empty
@@ -1181,6 +1429,24 @@ op_tab: db 'w'
         dw o_j
         db 'k'
         dw o_k
+        db 'h'
+        dw o_h
+        db 'l'
+        dw o_l
+        db 'f'
+        dw o_f
+        db 'F'
+        dw o_f
+        db 't'
+        dw o_f
+        db 'T'
+        dw o_f
+        db ';'
+        dw o_f
+        db ','
+        dw o_f
+        db '%'
+        dw o_pct
         db 0
 
 ; do_motion: HL = motion routine, BC = times (>0). Runs it from the
@@ -1220,7 +1486,9 @@ rng_span:
         call cmp_hl_de
         jr nc,.o
         ex de,hl
-.o:     call len_bc             ; HL = end, DE = start
+.o:                             ; HL = end, DE = start
+rng_chars:
+        call len_bc
         ld e,0
         or a
         ret
@@ -1245,6 +1513,33 @@ rng_lines:
         or a
         ret
 
+; dh / dl: count characters, within the line
+o_h:    ld hl,(cursor)
+        call line_start
+        ex de,hl                ; DE = line start
+        ld hl,(cursor)
+        call get_cnt
+.lp:    call cmp_hl_de
+        jr z,rng_span
+        dec hl
+        call char_start
+        dec bc
+        ld a,b
+        or c
+        jr nz,.lp
+        jr rng_span
+o_l:    ld hl,(cursor)
+        call get_cnt
+.lp:    call char_at
+        cp LF
+        jr z,rng_span
+        call char_next
+        dec bc
+        ld a,b
+        or c
+        jr nz,.lp
+        jr rng_span
+
 ; dw: up to the next word, never past the end of the line
 o_w:    call get_cnt
         ld hl,k_w
@@ -1263,7 +1558,7 @@ o_clip: push hl
         call cmp_hl_de
         jr c,.le                ; line end < other end
         ex de,hl
-.le:    jr rng_span
+.le:    jp rng_span
 
 ; db: back to the start of the word, not before the start of the line
 o_b:    call get_cnt
@@ -1274,13 +1569,42 @@ o_b:    call get_cnt
         call line_start
         pop de
         call cmp_hl_de
-        jr nc,rng_span          ; line start >= other end
+        jp nc,rng_span          ; line start >= other end
         ex de,hl
-        jr rng_span
+        jp rng_span
+
+; df dt dF dT d; d,: forward, the character it goes to is deleted too
+o_f:    call f_find
+        ret c
+        bit 5,d
+        call nz,char_next
+        jp rng_span
+
+; d%: both ends are deleted. The other one can be in another line.
+o_pct:  call pct_find
+        ret c
+        ld de,(cursor)
+        call cmp_hl_de
+        jr nc,.o
+        ex de,hl
+.o:     call char_next          ; HL = end, DE = start
+        push hl
+        push de
+        ex de,hl
+        push hl
+        call line_end
+        call cmp_hl_de
+        pop hl
+        jr nc,.one
+        call line_start         ; it goes past that line
+        call mark_lines
+.one:   pop de
+        pop hl
+        jp rng_chars
 
 o_0:    ld hl,(cursor)
         call line_start
-        jr rng_span
+        jp rng_span
 
 o_caret: ld hl,(cursor)
         call line_start
@@ -1396,13 +1720,56 @@ ins_mode:
         call clear_msg
 .lp:    ld a,(rp_on)            ; no screen update during '.'
         or a
-        call z,display_update
+        call z,upd_want
         call getkey
+        ld hl,keep_want
+        ld (hl),0
         cp ESC
         jr z,.esc
         cp K_CTRLC
         jr z,.esc
-        call ins_key
+        cp K_RIGHT
+        jr c,.key
+        cp K_DOWN+1
+        jr c,.arrow
+.key:   call ins_key
+        jr .lp
+; A cursor key ends this insert (without the repeats of its count) and starts
+;   another one, with an undo and a '.' of its own: as ESC, the motion, i / R.
+.arrow: push af
+        ld hl,(ins_rep)
+        dec hl
+        ld a,h
+        or l
+        jr z,.one
+        ld hl,0                 ; typed once: '.' is without the count too
+        ld (count),hl
+.one:   ld hl,rec_len           ; minus the cursor key
+        dec (hl)
+        call save_dot
+        ld hl,0
+        ld (count),hl
+        inc hl
+        ld (ins_rep),hl
+        xor a
+        ld (grp_on),a
+        ld (rec_ovf),a
+        ld (ins_open),a
+        ld (rp_trail),a
+        inc a
+        ld (rec_len),a
+        ld (sess_start),a
+        ld a,(mode)
+        cp M_REPLACE
+        ld a,'i'
+        jr nz,.ir
+        ld a,'R'
+.ir:    ld (cur_rec),a
+        pop af
+        call arrow
+        call normal_key
+        ld hl,(cursor)
+        ld (ins_start),hl
         jr .lp
 .esc:   ld bc,(ins_rep)
         dec bc

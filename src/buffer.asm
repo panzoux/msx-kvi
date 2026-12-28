@@ -579,7 +579,8 @@ col_of:
         ret
 
 ; goto_col: HL = line start, DE = wanted column -> HL = offset of the
-;   character covering that column (last char if the line is shorter).
+;   character covering that column (if the line is shorter: its last char, or
+;   its LF in INSERT / REPLACE).
 goto_col:
         push hl
         ld bc,0
@@ -600,6 +601,9 @@ goto_col:
         inc hl
         jr .lp
 .eol:   pop de
+        ld a,(mode)
+        or a
+        ret nz
         call cmp_hl_de
         ret z
         dec hl

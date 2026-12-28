@@ -126,7 +126,7 @@ start:
         ; VI.COM), not at the start of the workspace: the code now ends above 4000h
 vf_vars: ds VF_VARS_SIZE
         ASSERT vf_vars+VF_VARS_SIZE <= 4000h
-        ; the 16x16 glyph buffers and the msx-tgkrom direct reads' variables (kfont.asm):
+        ; the 16x16 glyph buffers and the direct-read cartridge's variables (kfont.asm):
         ; written / read with page 1 = the cartridge, so below 4000h too (in the image, zeros)
 k_gly:  ds 8
 k_kbuf: ds 32
@@ -144,7 +144,7 @@ k_dvars: ds K_DVARS_SIZE
         INCLUDE "dbcs.asm"
         INCLUDE "util.asm"
 ; the version (README, docs/INTERNALS.md 15): shown by ":ve"
-ver_str: db "msx-kvi 0.9.2",0
+ver_str: db "msx-kvi 0.9.3",0
 code_end:
         OUTEND
 
@@ -152,4 +152,4 @@ code_end:
 
         DISPLAY "code+rodata: ",/D,code_end-0100h," bytes"
         DISPLAY "workspace:   ",/D,bss_end-bss_start," bytes"
-        ASSERT code_end-0100h <= 19456  ; VI.COM target: 19KB (14KB + the 12-dot font cartridges and screens kh=8 / kh=12, the 12-dot glyphs made from the kanji ROM, the msx-tgkrom font read directly)
+        ASSERT code_end-0100h <= 19456  ; VI.COM target: 19KB (14KB + the 12-dot font cartridges and screens kh=8 / kh=12, the 12-dot glyphs made from the kanji ROM, the font of a direct-read cartridge)

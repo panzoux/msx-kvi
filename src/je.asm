@@ -1,6 +1,6 @@
 ;==============================================================
 ; je.asm - MSX-JE (kana-kanji conversion) through its virtual terminal
-;   interface (MSX Datapack vol.1 part 7 ch.5), as done by msx-wf:
+;   interface (MSX Datapack vol.1 part 7 ch.5):
 ;   - found through EXTBIO device 16 function 0. Each returned entry is
 ;     4 bytes: capability vector, slot, entry address (LSB, MSB); the
 ;     virtual terminal interface is supported when (capability & 3) = 0.
@@ -104,7 +104,7 @@ je_detect:
         ld (je_ok),a
         ; Where does the FEP itself live?  MSX-DOS1 cannot reserve memory,
         ; so a FEP that stays resident in the TPA can only ask to be left
-        ; alone (msx-skk docs/DESIGN.md 19.8).  Function F0h is not in the MSX-JE
+        ; alone.  Function F0h is not in the MSX-JE
         ; specification and another FEP may answer anything, so the answer
         ; counts only when BC comes back as "SK".
         ;   A = 0, BC = "SK", DE = first RAM address, HL = first VRAM page
@@ -796,7 +796,7 @@ je_wdraw:
         jr .rn
 
 ; je_ul: underline the cells in use (je_wl from je_x0v): the text is not
-;   committed yet (the FEP need not mark it; MSX-JE of HAL NOTE, SKK do not).
+;   committed yet (the FEP need not mark it; the MSX-JE of HAL NOTE does not).
 je_ul:  ld a,(je_wl)
         ld b,a
         ld a,(je_x0v)

@@ -110,7 +110,7 @@ is_msx2:    ds 1
 is_kanji:   ds 1
 k_ok:       ds 1            ; kanji ROM present
 k_jis2:     ds 1            ; JIS level 2 present
-k_cart:     ds 1            ; 0: kanji ROM ports; else msx-tgkrom cartridge slot | 40h (kfont.asm)
+k_cart:     ds 1            ; 0: kanji ROM ports; else direct-read cartridge slot | 40h (kfont.asm)
 k_cptr:     ds 2            ; next byte of the cartridge glyph (k_inir)
 k_hi:       ds 1            ; high byte of the engine RAM block (kanji.asm)
 k_pages:    ds 1            ; pages of that block (ENG_PAGES / G2_PAGES)
@@ -153,7 +153,7 @@ k_sp:       ds 2
 sv_rg7:     ds 1
 sv_rg8:     ds 1
 sv_rg9:     ds 1
-; k_gly, k_kbuf: in main.asm, below 4000h (the msx-tgkrom font is read into them
+; k_gly, k_kbuf: in main.asm, below 4000h (a direct-read cartridge's font is read into them
 ;   with page 1 = the cartridge, kfont.asm)
 hn_boot:    ds 1            ; HAL NOTE: the kanji ROM levels it had on at the start (kanji.asm)
 sy_a:       ds 1            ; vf_synth: the first source scanline of the next one made

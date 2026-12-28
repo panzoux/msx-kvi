@@ -49,7 +49,7 @@ hw_detect:
         inc a
         jr z,.nohn
         ld a,(vf_kind)
-        dec a                   ; HAL NOTE only (not 0 MSXView, 2 msx-tgkrom)
+        dec a                   ; HAL NOTE only (not 0 MSXView, 2 direct-read cartridge)
         jr nz,.nohn
         ; HAL NOTE has a kanji ROM of its own on ports D8h-DBh, off after a reset and switched on by
         ; a write to C000h (bit 0: level 1, bit 1: level 2). Never on for a level the machine has: both
@@ -69,7 +69,7 @@ hw_detect:
         call hn_wr              ; those on
 .nohn:  call k_levels
         or a
-        call z,k_cartfind       ; no kanji ROM: an msx-tgkrom cartridge's font (A = 3)
+        call z,k_cartfind       ; no kanji ROM: a direct-read cartridge's font (A = 3)
         rrca                    ; carry: level 1; A bit 0: level 2
         jr c,.k
         ld a,(vf_slot)          ; no kanji ROM: MSX-JE does not need one (its window is VI's own text, drawn on

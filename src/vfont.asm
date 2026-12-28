@@ -51,7 +51,7 @@ vf_lp   equ vf_vars+24          ; (word) the 12-dot screen's glyph list: where i
 vf_list equ vf_vars+26          ; 3 bytes a glyph: ten / 1-byte code, ku, cell + 1; a 0 byte ends the list
 k_w12   equ vf_vars+26+3*VF_CHUNK+1     ; the 12-dot screen's height: 8 / 12 (0: not that screen). Read in the window
 vf_o    equ k_w12+1             ; kh=12: the first scanline of the row being drawn in its tile: 0 (even rows) / 4 (odd)
-vf_kind equ vf_o+5              ; 0: MSXView font cartridge, 1: HAL NOTE, 2: msx-tgkrom (kfont.asm) (set by vf_find with vf_slot)
+vf_kind equ vf_o+5              ; 0: MSXView font cartridge, 1: HAL NOTE, 2: direct-read cartridge (kfont.asm) (set by vf_find with vf_slot)
 vf_tab  equ vf_o+1              ; (2 words) the font's range tables: the 12x12 one, the 12x8 one (5 * 3 bytes each)
 
 ; vf_find: look for a font cartridge in every slot, the subslots of expanded
@@ -87,7 +87,7 @@ vf_find:
         ld a,c
         cp 4
         jr c,.pri
-        call vf_tgk             ; none: the msx-tgkrom cartridge's copy of the font? (kfont.asm)
+        call vf_tgk             ; none: a direct-read cartridge's copy of the font? (kfont.asm)
         ret nc
         ld a,0FFh
         ld (vf_slot),a
@@ -295,7 +295,7 @@ vf_addr:
 vf_open:
         ld a,(vf_kind)
         cp 2
-        jp z,vf_topen           ; msx-tgkrom: no slot to switch (kfont.asm)
+        jp z,vf_topen           ; direct-read cartridge: no slot to switch (kfont.asm)
         ld a,(vf_slot)
         add a,a                 ; carry: expanded slot
         di

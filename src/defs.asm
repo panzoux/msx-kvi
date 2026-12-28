@@ -75,7 +75,9 @@ TAB     equ 09h
 LF      equ 0Ah
 CR      equ 0Dh
 K_CTRLU equ 15h
-K_UP    equ 1Eh          ; MSX cursor keys (CHGET)
+K_RIGHT equ 1Ch          ; MSX cursor keys (CHGET): 1Ch-1Fh
+K_LEFT  equ 1Dh
+K_UP    equ 1Eh
 K_DOWN  equ 1Fh
 EOFCH   equ 1Ah
 ESC     equ 1Bh

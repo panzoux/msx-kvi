@@ -9,7 +9,8 @@
 ; inter-slot call (7853h) and a copy from page 3.
 ;
 ; The kanji ROM on ports D8h-DBh, as always; or, when the machine has none,
-; the font of an msx-tgkrom cartridge (k_cart = its slot OR 40h). The
+; the font of a direct-read cartridge: a font cartridge with the signature
+; k_csig and calls that return glyphs (k_cart = its slot OR 40h). The
 ; cartridge's DRV_DIRECT1 (inter-slot call to 7853h) takes HL = the glyph
 ; number sent to the ports (0-8191, 4096 up: level 2) and returns HL = the
 ; 32 bytes in port order, in page 3 (0: no glyph).
@@ -144,9 +145,10 @@ k_cfetch:
         scf
         ret
 
-; k_cartfind: (no kanji ROM) an msx-tgkrom cartridge with a 16x16 font?
+; k_cartfind: (no kanji ROM) a direct-read cartridge with a 16x16 font?
 ;   -> A = 3 (both levels) and k_cart set, or A = 0. Its kernel has
-;   "TGKROM", version, capabilities (bit 0: font) at 7BD0h, readable by RDSLT.
+;   the signature, version, capabilities (bit 0: font) at 7BD0h, readable by
+;   RDSLT.
 k_cartfind:
         ld c,0                  ; primary slot
 .p:     ld hl,EXPTBL
@@ -217,14 +219,14 @@ k_csig: db "TGKROM"
 k_ciy:  dw 0
 
 ; ---- the 12-dot font (vfont.asm, vf_kind 2) ----
-; The msx-tgkrom cartridge has the MSXView kanji cartridge image too, behind
+; The direct-read cartridge has the MSXView kanji cartridge image too, behind
 ; its DRV_DIRECT4 (785Ch): D = the image's 8KB bank, HL = address in
 ; 4000h-5FFFh (what vf_addr gives), C = bytes -> HL = them, in page 3 (0:
 ; none). With it vf_open and vf_close switch no slot, and vf_bank is patched
 ; into a jump to vf_tbank, which leaves HL at the glyph's copy: the readers
 ; (kanji2.asm) go on reading at HL as from the window.
 
-; vf_tgk: (no font cartridge) an msx-tgkrom cartridge with the 12-dot font
+; vf_tgk: (no font cartridge) a direct-read cartridge with the 12-dot font
 ;   (capabilities bit 2)? -> NC and vf_slot, vf_kind = 2, the MSXView tables,
 ;   vf_bank patched. Carry: none.
 vf_tgk:
@@ -269,7 +271,7 @@ vf_tgk:
         ld (vf_bank+1),hl
         or a
         ret
-; A = slot -> NC if "TGKROM" is at 7BD0h with bit 2 of the capabilities
+; A = slot -> NC if the signature is at 7BD0h with bit 2 of the capabilities
 .chk:   ld hl,7BD0h
         ld de,k_csig
         ld b,6
